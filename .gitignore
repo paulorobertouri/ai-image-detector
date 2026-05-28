@@ -1,0 +1,89 @@
+# Dependencies
+node_modules/
+pnpm-debug.log
+pnpm-error.log
+npm-debug.log
+yarn-error.log
+
+# Build output
+dist/
+build/
+out/
+.next/
+.output/
+.wxt/
+.angular/
+*.tsbuildinfo
+*.js.map
+*.css.map
+
+# Test output
+coverage/
+.nyc_output/
+htmlcov/
+test-results/
+playwright-report/
+tests/e2e/evidence/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Caches
+.cache/
+.temp/
+.eslintcache
+.stylelintcache
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+.AppleDouble
+
+# Output directories
+wwwroot/
+
+# Python (for cross-platform support)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Misc
+.turbo/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/build-state.yml
+*.log
+
+# Output files
+*.txt
+*_output*
+
+# Binary files
+*.exe
+*.dll
+*.so
+*.dylib
+*.bin
+*.zip
+*.tar.gz
+*.tgz
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+.data/

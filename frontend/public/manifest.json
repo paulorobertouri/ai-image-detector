@@ -1,0 +1,18 @@
+{
+  "name": "AI Image Detector",
+  "short_name": "AI Detector",
+  "description": "Detect AI-generated images using gradient field PCA and frequency domain analysis.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0ea5e9",
+  "lang": "en-US",
+  "icons": [
+    {
+      "src": "/vite.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
+}
