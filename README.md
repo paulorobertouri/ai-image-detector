@@ -20,27 +20,27 @@ Browser-first tool for detecting AI-generated images using gradient field PCA an
 ## Setup
 
 ```bash
-pnpm install
+make install
 ```
 
 ## Build
 
 ```bash
-pnpm run build
+make build
 ```
 
 ## Run
 
 ```bash
-pnpm run dev
+make run
 ```
 
 ## Testing
 
-- **Unit/Component**: `pnpm test`
-- **Coverage**: `pnpm test:coverage`
-- **E2E**: `pnpm run test:e2e`
-- **Linting**: `pnpm run lint`
+- **Unit/Component**: `make test-unit`
+- **Coverage**: `make test`
+- **E2E**: `make test-e2e`
+- **Linting**: `make lint`
 
 ## Detection Method
 
@@ -57,3 +57,16 @@ The detector applies three independent signals derived from pixel data:
 - Field, D. J. (1987). Relations between the statistics of natural images and the response properties of cortical cells.
 - Simoncelli, E. P., & Olshausen, B. A. (2001). Natural image statistics and neural representation.
 - [gradient-field-pca-detector](https://github.com/kowshik24/gradient-field-pca-detector) by Koshik Debanath.
+
+## Structure
+
+```text
+frontend/
+├── app/
+├── common/
+├── features/
+│   └── detection/
+└── shared/
+```
+
+The detector implementation now lives in `frontend/src/features/detection`.

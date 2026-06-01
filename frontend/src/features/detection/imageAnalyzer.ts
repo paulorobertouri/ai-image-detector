@@ -8,8 +8,10 @@
  */
 import type {
   AnalysisResult,
+  ELAMetrics,
   FrequencyMetrics,
   GradientMetrics,
+  NoiseMetrics,
   PhysicalTests,
   VerdictType,
 } from './types';
@@ -267,12 +269,111 @@ function computePowerSpectrum(
 }
 
 // ---------------------------------------------------------------------------
-// 6. Radial profile & spectral slope
+// 7. Median Filter & Noise Analysis
+// ---------------------------------------------------------------------------
+
+function computeNoiseMetrics(
+  lum: Float32Array,
+  w: number,
+  h: number,
+): NoiseMetrics {
+  const denoised = new Float32Array(w * h);
+  const noise = new Float32Array(w * h);
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      // 3x3 Median Filter
+      const neighbors = [
+        lum[(y - 1) * w + (x - 1)],
+        lum[(y - 1) * w + x],
+        lum[(y - 1) * w + (x + 1)],
+        lum[y * w + (x - 1)],
+        lum[y * w + x],
+        lum[y * w + (x + 1)],
+        lum[(y + 1) * w + (x - 1)],
+        lum[(y + 1) * w + x],
+        lum[(y + 1) * w + (x + 1)],
+      ].sort((a, b) => a - b);
+
+      const med = neighbors[4];
+      const idx = y * w + x;
+      denoised[idx] = med;
+      noise[idx] = Math.abs(lum[idx] - med);
+    }
+  }
+
+  let sumLum = 0;
+  let sumNoise = 0;
+  let count = 0;
+  for (let i = 0; i < lum.length; i++) {
+    if (
+      noise[i] === 0 &&
+      i % w !== 0 &&
+      i % w !== w - 1 &&
+      i >= w &&
+      i < w * (h - 1)
+    )
+      continue;
+    sumLum += lum[i];
+    sumNoise += noise[i];
+    count++;
+  }
+
+  const avgLum = sumLum / lum.length;
+  const avgNoise = sumNoise / count;
+
+  // SNR estimate (simplified)
+  const snr = avgNoise > 1e-6 ? avgLum / avgNoise : 100;
+
+  // Uniformity: standard deviation of noise
+  let sumSqDiff = 0;
+  for (let i = 0; i < lum.length; i++) {
+    if (noise[i] === 0) continue;
+    sumSqDiff += (noise[i] - avgNoise) ** 2;
+  }
+  const uniformity = Math.sqrt(sumSqDiff / count);
+
+  return { snr, uniformity };
+}
+
+// ---------------------------------------------------------------------------
+// 8. Error Level Analysis (ELA)
+// ---------------------------------------------------------------------------
+
+function computeELAMetrics(
+  original: ImageData,
+  resaved: ImageData,
+): ELAMetrics {
+  const n = original.data.length;
+  let sumErr = 0;
+  let maxErr = 0;
+  let count = 0;
+
+  for (let i = 0; i < n; i += 4) {
+    const rDiff = Math.abs(original.data[i] - resaved.data[i]);
+    const gDiff = Math.abs(original.data[i + 1] - resaved.data[i + 1]);
+    const bDiff = Math.abs(original.data[i + 2] - resaved.data[i + 2]);
+
+    const err = (rDiff + gDiff + bDiff) / 3;
+    sumErr += err;
+    if (err > maxErr) maxErr = err;
+    count++;
+  }
+
+  return {
+    meanError: sumErr / count,
+    peakError: maxErr,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 9. Radial profile & spectral slope
 // ---------------------------------------------------------------------------
 
 interface SpectralMetrics {
   spectralSlope: number;
   highFreqRatio: number;
+  checkerboardStat: number;
 }
 
 function computeSpectralMetrics(ps: PowerSpectrum): SpectralMetrics {
@@ -290,6 +391,11 @@ function computeSpectralMetrics(ps: PowerSpectrum): SpectralMetrics {
   let totalPower = 0;
   let highFreqPower = 0;
 
+  // For checkerboard detection: look for spikes at specific frequencies
+  // Common upsampling artifacts appear at 1/2 or 1/4 of Nyquist
+  let spikePower = 0;
+  let nonSpikePower = 0;
+
   for (let y = 0; y < fftH; y++) {
     for (let x = 0; x < fftW; x++) {
       // Shift so DC is at centre
@@ -303,6 +409,12 @@ function computeSpectralMetrics(ps: PowerSpectrum): SpectralMetrics {
       binN[bin]++;
       totalPower += p;
       if (r > rcutoff) highFreqPower += p;
+
+      // Spikes often occur at grid-like positions (upsampling artifacts)
+      const isGrid =
+        Math.abs(fx) % (fftW / 4) < 1 && Math.abs(fy) % (fftH / 4) < 1;
+      if (isGrid) spikePower += p;
+      else nonSpikePower += p;
     }
   }
 
@@ -339,23 +451,29 @@ function computeSpectralMetrics(ps: PowerSpectrum): SpectralMetrics {
   }
 
   const highFreqRatio = totalPower > 0 ? highFreqPower / totalPower : 0;
+  const checkerboardStat = nonSpikePower > 0 ? spikePower / nonSpikePower : 0;
 
-  return { spectralSlope, highFreqRatio };
+  return { spectralSlope, highFreqRatio, checkerboardStat };
 }
 
 // ---------------------------------------------------------------------------
-// 7. Verdict classification
+// 10. Verdict classification
 // ---------------------------------------------------------------------------
 
 function classifyVerdict(
   phys: PhysicalTests,
   beta: number,
   eta: number,
+  ela: ELAMetrics,
+  checkerboard: number,
 ): VerdictType {
   const allPass =
-    phys.lightConsistency && phys.gradientStructure && phys.frequencyNormal;
+    phys.lightConsistency &&
+    phys.gradientStructure &&
+    phys.frequencyNormal &&
+    phys.noCheckerboarding;
 
-  if (allPass) return 'REAL';
+  if (allPass && ela.meanError > 0.5) return 'REAL';
 
   // Natural β but low η → heavy compression
   if (phys.lightConsistency && !phys.frequencyNormal && eta < 0.01) {
@@ -367,8 +485,18 @@ function classifyVerdict(
     return 'REAL_HIGH_TEXTURE';
   }
 
+  // Strong checkerboarding is a very high indicator of AI
+  if (checkerboard > 0.05 || !phys.noCheckerboarding) {
+    return 'AI_GENERATED';
+  }
+
   // Fails light consistency with high-frequency noise → AI artefacts
   if (!phys.lightConsistency && eta > 0.25) {
+    return 'AI_GENERATED';
+  }
+
+  // Very low ELA error in a high-res image often suggests synthetic generation
+  if (ela.meanError < 0.1 && beta < 1.4) {
     return 'AI_GENERATED';
   }
 
@@ -381,18 +509,16 @@ function classifyVerdict(
 }
 
 // ---------------------------------------------------------------------------
-// 8. Public entry point
+// 11. Public entry point
 // ---------------------------------------------------------------------------
 
 /**
  * Analyse an ImageData object and return the full detection result.
- *
- * The caller is responsible for downscaling large images before passing
- * them here.  The function itself also enforces MAX_DIM as a safety net
- * but cannot access the DOM, so callers should pass an already-sized
- * ImageData for best accuracy.
  */
-export function analyzeImage(imageData: ImageData): AnalysisResult {
+export function analyzeImage(
+  imageData: ImageData,
+  resavedImageData?: ImageData,
+): AnalysisResult {
   const { width, height } = imageData;
 
   // Luminance
@@ -406,23 +532,45 @@ export function analyzeImage(imageData: ImageData): AnalysisResult {
 
   // Power spectrum
   const ps = computePowerSpectrum(lum, width, height);
-  const { spectralSlope, highFreqRatio } = computeSpectralMetrics(ps);
+  const { spectralSlope, highFreqRatio, checkerboardStat } =
+    computeSpectralMetrics(ps);
 
-  const frequencyMetrics: FrequencyMetrics = { spectralSlope, highFreqRatio };
+  const frequencyMetrics: FrequencyMetrics = {
+    spectralSlope,
+    highFreqRatio,
+    checkerboardStat,
+  };
+
+  // Noise Analysis
+  const noiseMetrics = computeNoiseMetrics(lum, width, height);
+
+  // ELA (if resaved data provided)
+  const elaMetrics = resavedImageData
+    ? computeELAMetrics(imageData, resavedImageData)
+    : { meanError: 0, peakError: 0 };
 
   // Physical tests
   const physicalTests: PhysicalTests = {
     lightConsistency: spectralSlope >= 1.6 && spectralSlope <= 2.6,
     gradientStructure: gradientMetrics.anisotropy > 1.15,
     frequencyNormal: highFreqRatio >= 0.01 && highFreqRatio <= 0.25,
+    noCheckerboarding: checkerboardStat < 0.02,
   };
 
-  const verdict = classifyVerdict(physicalTests, spectralSlope, highFreqRatio);
+  const verdict = classifyVerdict(
+    physicalTests,
+    spectralSlope,
+    highFreqRatio,
+    elaMetrics,
+    checkerboardStat,
+  );
 
   return {
     verdict,
     gradientMetrics,
     frequencyMetrics,
+    elaMetrics,
+    noiseMetrics,
     physicalTests,
     gradientMagnitude: magnitude,
     width,
@@ -433,10 +581,13 @@ export function analyzeImage(imageData: ImageData): AnalysisResult {
 /**
  * Load a File into an ImageData, downscaling to MAX_DIM if needed.
  * Returns a promise so it can be called from a React hook.
+ * Now also returns a resaved version for ELA.
  */
-export async function loadImageData(
-  file: File,
-): Promise<{ imageData: ImageData; objectUrl: string }> {
+export async function loadImageData(file: File): Promise<{
+  imageData: ImageData;
+  resavedImageData: ImageData;
+  objectUrl: string;
+}> {
   const objectUrl = URL.createObjectURL(file);
 
   return new Promise((resolve, reject) => {
@@ -465,7 +616,16 @@ export async function loadImageData(
       }
       ctx.drawImage(img, 0, 0, w, h);
       const imageData = ctx.getImageData(0, 0, w, h);
-      resolve({ imageData, objectUrl });
+
+      // Create resaved version for ELA
+      const resavedUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const resavedImg = new Image();
+      resavedImg.onload = () => {
+        ctx.drawImage(resavedImg, 0, 0);
+        const resavedImageData = ctx.getImageData(0, 0, w, h);
+        resolve({ imageData, resavedImageData, objectUrl });
+      };
+      resavedImg.src = resavedUrl;
     };
     img.onerror = () => reject(new Error('Failed to load image'));
     img.src = objectUrl;

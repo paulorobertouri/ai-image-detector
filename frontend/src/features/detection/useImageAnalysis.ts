@@ -23,9 +23,10 @@ export const useImageAnalysis = () => {
     }
 
     try {
-      const { imageData, objectUrl } = await loadImageData(file);
+      const { imageData, resavedImageData, objectUrl } =
+        await loadImageData(file);
       prevUrlRef.current = objectUrl;
-      const result = analyzeImage(imageData);
+      const result = analyzeImage(imageData, resavedImageData);
       setState({ status: 'done', result, previewUrl: objectUrl });
     } catch (err) {
       const message =

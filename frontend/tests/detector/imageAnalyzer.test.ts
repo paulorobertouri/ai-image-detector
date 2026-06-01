@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { analyzeImage } from '@/detector/imageAnalyzer';
+import { analyzeImage } from '@/features/detection/imageAnalyzer';
 
 /**
  * Build a synthetic ImageData-like object for testing.

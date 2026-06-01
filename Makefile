@@ -1,10 +1,11 @@
-.PHONY: help install install-dev build dev preview test test-unit test-e2e e2e-evidence lint format clean
+.PHONY: help install install-dev build run dev preview test test-unit test-e2e e2e-evidence lint format clean
 
 help:
 	@echo "Available commands:"
 	@echo "  install      Install production dependencies"
 	@echo "  install-dev  Install development dependencies"
 	@echo "  build        Build the application"
+	@echo "  run          Start the development server (canonical target)"
 	@echo "  dev          Start the development server"
 	@echo "  preview      Preview the built application"
 	@echo "  test         Run all tests"
@@ -24,6 +25,9 @@ install-dev:
 
 build:
 	pnpm run build
+
+run:
+	pnpm run dev
 
 dev:
 	pnpm run dev

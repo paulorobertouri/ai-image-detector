@@ -76,27 +76,35 @@ export const DetectorPage: React.FC = () => {
               </summary>
               <div className='mt-3 grid gap-2 text-sm text-slate-600 dark:text-slate-400'>
                 <p>
-                  The detector uses three independent signals derived entirely
-                  from the image pixel data — no AI model required.
+                  The detector uses multiple independent signals derived
+                  entirely from the image pixel data — no AI model required.
                 </p>
                 <ul className='list-disc space-y-1 pl-4'>
                   <li>
                     <strong>β (Spectral Slope)</strong> — Natural photographs
-                    follow a 1/f² power-law (β ≈ 2). Diffusion models produce β
-                    below 1.6 (noisy) or above 2.6 (over-smooth).
+                    follow a 1/f² power-law (β ≈ 2). AI models violate this.
+                  </li>
+                  <li>
+                    <strong>χ (Checkerboard Stat)</strong> — Detects periodic
+                    upsampling artifacts common in GANs and Diffusion models.
                   </li>
                   <li>
                     <strong>ρ (Anisotropy)</strong> — Physical light creates
                     directional edges (ρ &gt; 1.15). AI images often show
-                    isotropic gradient noise.
+                    isotropic noise.
                   </li>
                   <li>
-                    <strong>η (High-Freq Ratio)</strong> — Measures energy above
-                    the Nyquist/4 cutoff. Diffusion artefacts push this above
-                    0.25; heavy compression drops it below 0.01.
+                    <strong>ELA (Error Level)</strong> — Measures pixel
+                    difference after re-saving as JPEG. Discrepancies reveal
+                    synthetic regions.
+                  </li>
+                  <li>
+                    <strong>SNR (Noise)</strong> — AI images often have
+                    "mathematically perfect" or clean noise profiles compared to
+                    physical sensors.
                   </li>
                 </ul>
-                <p className='text-xs text-slate-400 dark:text-slate-500'>
+                <p className='text-xs text-slate-400 dark:text-slate-500 italic mt-2'>
                   All processing happens in your browser — your image is never
                   uploaded to any server.
                 </p>
@@ -125,11 +133,7 @@ export const DetectorPage: React.FC = () => {
 
               {/* Metrics */}
               <div className='rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900'>
-                <MetricsDisplay
-                  gradientMetrics={state.result.gradientMetrics}
-                  frequencyMetrics={state.result.frequencyMetrics}
-                  physicalTests={state.result.physicalTests}
-                />
+                <MetricsDisplay result={state.result} />
               </div>
 
               {/* Gradient heatmap */}
@@ -175,21 +179,148 @@ export const DetectorPage: React.FC = () => {
                   Physical Tests
                 </h3>
                 <TestPill
-                  label='Light Consistency'
+                  label='Light Consistency (β)'
                   pass={state.result.physicalTests.lightConsistency}
                 />
                 <TestPill
-                  label='Gradient Structure'
+                  label='No Checkerboarding (χ)'
+                  pass={state.result.physicalTests.noCheckerboarding}
+                />
+                <TestPill
+                  label='Gradient Structure (ρ)'
                   pass={state.result.physicalTests.gradientStructure}
                 />
                 <TestPill
-                  label='Frequency Normal'
+                  label='Frequency Normal (η)'
                   pass={state.result.physicalTests.frequencyNormal}
                 />
               </div>
             </aside>
           </div>
         )}
+
+        {/* Sample Images Section */}
+        <section className='mt-12 rounded-2xl border border-slate-200 bg-white/50 p-6 dark:border-slate-800 dark:bg-slate-900/50'>
+          <div className='flex items-center justify-between mb-6'>
+            <h2 className='text-lg font-bold'>
+              Interactive Forensic Laboratory
+            </h2>
+            <p className='text-xs text-slate-500'>
+              Subject-based comparison suite
+            </p>
+          </div>
+
+          <div className='space-y-8'>
+            {[
+              'cat',
+              'dog',
+              'person',
+              'flower',
+              'landscape',
+              'city',
+              'food',
+              'car',
+              'bird',
+              'book',
+            ].map(subject => (
+              <div
+                key={subject}
+                className='border-t border-slate-100 pt-6 first:border-0 first:pt-0 dark:border-slate-800'
+              >
+                <div className='flex items-center gap-2 mb-4'>
+                  <h3 className='text-sm font-bold capitalize text-slate-900 dark:text-slate-100'>
+                    {subject}s
+                  </h3>
+                  <div className='h-px flex-1 bg-slate-100 dark:bg-slate-800' />
+                </div>
+
+                <div className='grid grid-cols-2 gap-6'>
+                  {/* Real Column */}
+                  <div>
+                    <p className='mb-2 text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400'>
+                      Authentic Photography
+                    </p>
+                    <div className='grid grid-cols-2 gap-2'>
+                      {[1, 2].map(num => {
+                        const fileName = `${subject}_real_000${num}.jpg`;
+                        return (
+                          <button
+                            key={fileName}
+                            onClick={async () => {
+                              const res = await fetch(
+                                `/samples/all/${fileName}`,
+                              );
+                              const blob = await res.blob();
+                              const file = new File([blob], fileName, {
+                                type: 'image/jpeg',
+                              });
+                              analyse(file);
+                            }}
+                            className='group relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition hover:border-emerald-500 dark:border-slate-700 dark:bg-slate-800'
+                          >
+                            <img
+                              src={`/samples/all/${fileName}`}
+                              alt={`${subject} real ${num}`}
+                              className='h-full w-full object-cover transition group-hover:scale-110'
+                              onError={e =>
+                                (e.currentTarget.parentElement!.style.display =
+                                  'none')
+                              }
+                            />
+                            <div className='absolute bottom-1 right-1 rounded bg-emerald-500/80 px-1 text-[8px] font-bold text-white'>
+                              REAL
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* AI Column */}
+                  <div>
+                    <p className='mb-2 text-[10px] font-bold uppercase tracking-widest text-red-600 dark:text-red-400'>
+                      Synthetic Generation
+                    </p>
+                    <div className='grid grid-cols-2 gap-2'>
+                      {[1, 2].map(num => {
+                        const fileName = `${subject}_ai_000${num}.jpg`;
+                        return (
+                          <button
+                            key={fileName}
+                            onClick={async () => {
+                              const res = await fetch(
+                                `/samples/all/${fileName}`,
+                              );
+                              const blob = await res.blob();
+                              const file = new File([blob], fileName, {
+                                type: 'image/jpeg',
+                              });
+                              analyse(file);
+                            }}
+                            className='group relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition hover:border-red-500 dark:border-slate-700 dark:bg-slate-800'
+                          >
+                            <img
+                              src={`/samples/all/${fileName}`}
+                              alt={`${subject} AI ${num}`}
+                              className='h-full w-full object-cover transition group-hover:scale-110'
+                              onError={e =>
+                                (e.currentTarget.parentElement!.style.display =
+                                  'none')
+                              }
+                            />
+                            <div className='absolute bottom-1 right-1 rounded bg-red-500/80 px-1 text-[8px] font-bold text-white'>
+                              AI
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </main>
   );
