@@ -36,6 +36,7 @@ Enforced in [vitest.config.ts](../vitest.config.ts) and CI:
 
 ## CI Workflows
 
-- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): runs `quality` (lint, typecheck/build, unit tests + coverage) and `e2e` (Playwright Chromium suite) on pushes to `main` and all pull requests.
-- [`.github/workflows/contract.yml`](../.github/workflows/contract.yml): verifies Makefile targets and standard layout via `scripts/validate-contract.sh`.
-- [`.github/dependabot.yml`](../.github/dependabot.yml): weekly grouped npm and GitHub Actions dependency updates.
+- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): runs `quality` (format check, lint, typecheck/build, Pages base-path build, unit tests + coverage) and `e2e` (Playwright Chromium suite) on pushes to `main` and all pull requests.
+- [`.github/workflows/contract.yml`](../.github/workflows/contract.yml): verifies Makefile targets (`install`, `build`, `build-pages`, `publish`, `run`, `test`, `lint`, `format`, `clean`) and standard layout via `scripts/validate-contract.sh`.
+- [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml): runs on pushes to `main` and manual dispatch; builds the `/ai-image-detector/` bundle, uploads it as a workflow artifact, and publishes to `paulorobertouri/paulorobertouri.github.io` when `PAGES_DEPLOY_TOKEN` is configured (falling back to local `make publish` otherwise).
+- [`.github/dependabot.yml`](../.github/dependabot.yml): weekly grouped npm dev-dependencies and GitHub Actions updates.

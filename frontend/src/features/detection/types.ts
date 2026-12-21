@@ -86,10 +86,7 @@ export interface AnalysisResult {
 }
 
 export type VisionProviderId =
-  | 'gemini'
-  | 'openai'
-  | 'claude'
-  | 'openai-compatible';
+  'gemini' | 'openai' | 'claude' | 'openai-compatible';
 
 export type VisionStorageMode = 'memory' | 'session' | 'local';
 

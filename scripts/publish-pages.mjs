@@ -1,16 +1,17 @@
-import { cp, mkdir, readdir, rm } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const APP_SLUG = 'ai-image-detector';
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptDir, '..');
 const sourceDir = resolve(projectRoot, 'wwwroot');
-const targetDir = resolve(
-  projectRoot,
-  '../paulorobertouri.github.io/ai-image-detector',
-);
+const targetDir = process.env.PAGES_TARGET_DIR
+  ? resolve(process.env.PAGES_TARGET_DIR)
+  : resolve(projectRoot, `../paulorobertouri.github.io/${APP_SLUG}`);
 
 const main = async () => {
+  await access(resolve(sourceDir, 'index.html'));
   await rm(targetDir, { recursive: true, force: true });
   await mkdir(targetDir, { recursive: true });
 

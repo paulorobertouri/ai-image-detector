@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    pool: 'forks',
+    maxWorkers: 4,
     globals: true,
     setupFiles: './frontend/tests/setupTests.ts',
     include: ['frontend/tests/**/*.test.{ts,tsx}'],
