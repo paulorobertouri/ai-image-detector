@@ -1,9 +1,9 @@
 export interface GradientMetrics {
-  /** Anisotropy (ρ): ratio of principal eigenvalues λ₁/λ₂. Measures directionality of gradients. */
+  /** Anisotropy (ρ): ratio of principal eigenvalues λ1/λ2. Measures directionality of gradients. */
   anisotropy: number;
-  /** Coherence (κ): normalized eigenvalue separation ((λ₁−λ₂)/(λ₁+λ₂))². Measures how well-aligned gradients are. */
+  /** Coherence (κ): normalized eigenvalue separation ((λ1-λ2)/(λ1+λ2))^2. Measures how well-aligned gradients are. */
   coherence: number;
-  /** Energy (E): total gradient magnitude λ₁+λ₂. Measures overall texture intensity. */
+  /** Energy (E): total gradient magnitude λ1+λ2. Measures overall texture intensity. */
   energy: number;
 }
 
@@ -31,14 +31,27 @@ export interface NoiseMetrics {
 }
 
 export interface PhysicalTests {
-  /** β ∈ [1.6, 2.6] — consistent with natural light physics */
+  /** β in [1.6, 2.6]: consistent with natural light physics */
   lightConsistency: boolean;
-  /** ρ > 1.15 — directional gradients from physical lighting */
+  /** ρ > 1.15: directional gradients from physical lighting */
   gradientStructure: boolean;
-  /** η ∈ [0.01, 0.25] — normal high-frequency energy */
+  /** η in [0.01, 0.25]: normal high-frequency energy */
   frequencyNormal: boolean;
-  /** χ < threshold — absence of periodic upsampling artifacts */
+  /** χ < 0.02: absence of periodic upsampling artifacts */
   noCheckerboarding: boolean;
+}
+
+export interface MetadataFindings {
+  format: string;
+  fileSizeBytes: number;
+  originalWidth: number;
+  originalHeight: number;
+  hasExif: boolean;
+  hasC2pa: boolean;
+  cameraMake?: string;
+  cameraModel?: string;
+  software?: string;
+  aiGeneratorHints: string[];
 }
 
 export type VerdictType =
@@ -51,15 +64,60 @@ export type VerdictType =
 
 export interface AnalysisResult {
   verdict: VerdictType;
+  /** Heuristic AI likelihood score from 0 (very likely real) to 100 (very likely AI). */
+  aiLikelihood: number;
   gradientMetrics: GradientMetrics;
   frequencyMetrics: FrequencyMetrics;
   elaMetrics: ELAMetrics;
   noiseMetrics: NoiseMetrics;
   physicalTests: PhysicalTests;
-  /** Raw gradient magnitude values (same size as analysed image) */
+  metadata?: MetadataFindings;
+  /** Raw gradient magnitude values (same size as analysed image). */
   gradientMagnitude: Float32Array;
-  /** Width of the analysed image */
+  /** Pixel-wise amplified ELA difference map (same size as analysed image). */
+  elaDiffMap: Float32Array;
+  /** Centered 2D log power spectrum normalized to [0, 1] (fftPreviewSize x fftPreviewSize). */
+  fftSpectrum: Float32Array;
+  fftPreviewSize: number;
+  /** Width of the analysed image. */
   width: number;
-  /** Height of the analysed image */
+  /** Height of the analysed image. */
   height: number;
+}
+
+export type VisionProviderId =
+  'gemini' | 'openai' | 'claude' | 'openai-compatible';
+
+export type VisionStorageMode = 'memory' | 'session' | 'local';
+
+export interface VisionProviderConfig {
+  provider: VisionProviderId;
+  apiKey: string;
+  model: string;
+  storageMode: VisionStorageMode;
+  baseUrl?: string;
+}
+
+export type AiVisionVerdict = 'LIKELY_REAL' | 'UNCERTAIN' | 'LIKELY_AI';
+
+export interface AiVisionOpinion {
+  provider: VisionProviderId;
+  model: string;
+  verdict: AiVisionVerdict;
+  confidence: number;
+  summary: string;
+  visualArtifacts: string[];
+  authenticityCues: string[];
+  analyzedAt: string;
+}
+
+export interface AnalysisHistoryItem {
+  id: string;
+  filename: string;
+  previewUrl: string;
+  verdict: VerdictType;
+  aiLikelihood: number;
+  analyzedAt: string;
+  result: AnalysisResult;
+  aiOpinion?: AiVisionOpinion;
 }

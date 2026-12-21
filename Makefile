@@ -1,17 +1,19 @@
-.PHONY: help install install-dev build run dev preview test test-unit test-e2e e2e-evidence lint format clean
+.PHONY: help install install-dev build build-pages publish run dev preview test test-unit test-e2e e2e-evidence lint format clean
 
 help:
 	@echo "Available commands:"
 	@echo "  install      Install production dependencies"
 	@echo "  install-dev  Install development dependencies"
 	@echo "  build        Build the application"
+	@echo "  build-pages  Build the application for GitHub Pages"
+	@echo "  publish      Build and copy to ../paulorobertouri.github.io/ai-image-detector"
 	@echo "  run          Start the development server (canonical target)"
 	@echo "  dev          Start the development server"
 	@echo "  preview      Preview the built application"
-	@echo "  test         Run all tests"
+	@echo "  test         Run unit tests with coverage"
 	@echo "  test-unit    Run unit tests"
 	@echo "  test-e2e     Run E2E tests with Playwright"
-	@echo "  e2e-evidence Run e2e flow and refresh evidence files"
+	@echo "  e2e-evidence Run E2E flow and refresh evidence files"
 	@echo "  lint         Lint the code"
 	@echo "  format       Format the code"
 	@echo "  clean        Clean build artifacts"
@@ -26,6 +28,12 @@ install-dev:
 build:
 	pnpm run build
 
+build-pages:
+	pnpm run build:pages
+
+publish:
+	pnpm run release
+
 run:
 	pnpm run dev
 
@@ -36,15 +44,15 @@ preview:
 	pnpm run preview
 
 test:
-	pnpm exec vitest --run
+	pnpm run test:coverage
 
 test-unit:
-	pnpm exec vitest --run
+	pnpm exec vitest run
 
 test-e2e:
 	pnpm run test:e2e
 
-e2e-evidence: ## Run e2e flow and refresh evidence files
+e2e-evidence:
 	./scripts/e2e.sh evidence
 
 lint:
@@ -54,4 +62,4 @@ format:
 	pnpm run format
 
 clean:
-	rm -rf wwwroot coverage
+	rm -rf dist wwwroot coverage playwright-report test-results
