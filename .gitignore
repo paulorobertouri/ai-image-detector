@@ -87,3 +87,5 @@ venv/
 *.sqlite
 *.sqlite3
 .data/
+
+tests/e2e/evidence/*.png

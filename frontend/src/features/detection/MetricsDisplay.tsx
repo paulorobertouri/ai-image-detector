@@ -22,7 +22,9 @@ const MetricRow: React.FC<MetricRowProps> = ({
   description,
   calculus,
 }) => {
-  const [showTooltip, setShowTooltip] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const showTooltip = hovered || pinned;
 
   return (
     <div className='relative grid grid-cols-[2.5rem_1fr_auto_auto] items-center gap-x-3 gap-y-0.5 rounded-xl px-3 py-2 even:bg-slate-50 dark:even:bg-slate-800/40'>
@@ -36,10 +38,17 @@ const MetricRow: React.FC<MetricRowProps> = ({
               {name}
             </p>
             <button
-              onMouseEnter={() => setShowTooltip(true)}
-              onMouseLeave={() => setShowTooltip(false)}
-              className='text-slate-400 hover:text-sky-500 transition-colors'
-              aria-label='More information'
+              type='button'
+              onClick={() => setPinned(prev => !prev)}
+              onMouseEnter={() => setHovered(true)}
+              onMouseLeave={() => setHovered(false)}
+              onBlur={() => {
+                setHovered(false);
+                setPinned(false);
+              }}
+              aria-expanded={showTooltip}
+              className='rounded text-slate-400 transition-colors hover:text-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500'
+              aria-label={`More information about ${name}`}
             >
               <Info size={14} />
             </button>

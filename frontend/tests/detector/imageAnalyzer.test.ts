@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { analyzeImage } from '@/features/detection/imageAnalyzer';
+import type { MetadataFindings } from '@/features/detection/types';
 
-/**
- * Build a synthetic ImageData-like object for testing.
- * jsdom does not provide ImageData so we construct a plain object.
- */
 function makeImageData(
   width: number,
   height: number,
@@ -26,72 +23,91 @@ function makeImageData(
 }
 
 describe('analyzeImage', () => {
-  it('returns an AnalysisResult with all expected fields', () => {
-    // Uniform grey — simple smoke test
+  it('returns an AnalysisResult with all expected forensic and visualization fields', () => {
     const imgData = makeImageData(64, 64, () => [128, 128, 128]);
     const result = analyzeImage(imgData);
 
     expect(result).toHaveProperty('verdict');
-    expect(result).toHaveProperty('gradientMetrics');
-    expect(result).toHaveProperty('frequencyMetrics');
-    expect(result).toHaveProperty('physicalTests');
-    expect(result).toHaveProperty('gradientMagnitude');
+    expect(result.aiLikelihood).toBeGreaterThanOrEqual(0);
+    expect(result.aiLikelihood).toBeLessThanOrEqual(100);
+    expect(result.gradientMagnitude).toHaveLength(64 * 64);
+    expect(result.elaDiffMap).toHaveLength(64 * 64);
+    expect(result.fftSpectrum).toHaveLength(
+      result.fftPreviewSize * result.fftPreviewSize,
+    );
+    expect(Number.isFinite(result.noiseMetrics.snr)).toBe(true);
+    expect(Number.isFinite(result.noiseMetrics.uniformity)).toBe(true);
     expect(result.width).toBe(64);
     expect(result.height).toBe(64);
   });
 
-  it('reports near-zero gradient energy for a uniform image', () => {
+  it('reports near-zero gradient energy and safe SNR for a uniform image', () => {
     const imgData = makeImageData(64, 64, () => [200, 200, 200]);
     const result = analyzeImage(imgData);
     expect(result.gradientMetrics.energy).toBeCloseTo(0, 3);
+    expect(result.noiseMetrics.snr).toBe(100);
+    expect(result.noiseMetrics.uniformity).toBe(0);
   });
 
   it('detects non-zero gradients for a striped image', () => {
-    // Alternating black/white columns — high horizontal gradient
     const imgData = makeImageData(64, 64, x =>
       x % 2 === 0 ? [0, 0, 0] : [255, 255, 255],
     );
     const result = analyzeImage(imgData);
     expect(result.gradientMetrics.energy).toBeGreaterThan(0);
+    expect(result.gradientMetrics.anisotropy).toBeGreaterThan(1);
   });
 
-  it('anisotropy is positive for any image', () => {
+  it('computes non-zero ELA metrics and diff map when resaved image differs', () => {
+    const original = makeImageData(32, 32, (x, y) => [
+      (x * 7) % 256,
+      (y * 7) % 256,
+      128,
+    ]);
+    const resaved = makeImageData(32, 32, (x, y) => [
+      Math.max(0, ((x * 7) % 256) - 6),
+      (y * 7) % 256,
+      128,
+    ]);
+
+    const result = analyzeImage(original, resaved);
+    expect(result.elaMetrics.meanError).toBeGreaterThan(0);
+    expect(result.elaMetrics.peakError).toBeGreaterThan(0);
+    expect(result.elaDiffMap.some(v => v > 0)).toBe(true);
+  });
+
+  it('flags AI_GENERATED with high likelihood when AI generator metadata is present', () => {
     const imgData = makeImageData(64, 64, (x, y) => [
       (x * 4) % 256,
       (y * 4) % 256,
       128,
     ]);
-    const result = analyzeImage(imgData);
-    expect(result.gradientMetrics.anisotropy).toBeGreaterThan(0);
+    const metadata: MetadataFindings = {
+      format: 'PNG',
+      fileSizeBytes: 12345,
+      originalWidth: 1024,
+      originalHeight: 1024,
+      hasExif: false,
+      hasC2pa: true,
+      aiGeneratorHints: ['Midjourney'],
+    };
+
+    const result = analyzeImage(imgData, undefined, metadata);
+    expect(result.verdict).toBe('AI_GENERATED');
+    expect(result.aiLikelihood).toBeGreaterThanOrEqual(72);
+    expect(result.metadata).toEqual(metadata);
   });
 
-  it('spectral slope is a finite positive number', () => {
-    const imgData = makeImageData(64, 64, (x, y) => [
-      (x + y) % 256,
-      (x + y) % 256,
-      (x + y) % 256,
-    ]);
-    const result = analyzeImage(imgData);
-    expect(Number.isFinite(result.frequencyMetrics.spectralSlope)).toBe(true);
-    expect(result.frequencyMetrics.spectralSlope).toBeGreaterThan(0);
-  });
-
-  it('highFreqRatio is between 0 and 1', () => {
+  it('returns finite spectral slope and bounded highFreqRatio', () => {
     const imgData = makeImageData(64, 64, (x, y) => [
       (x * y) % 256,
       128,
       (x + y) % 256,
     ]);
     const result = analyzeImage(imgData);
+    expect(Number.isFinite(result.frequencyMetrics.spectralSlope)).toBe(true);
     expect(result.frequencyMetrics.highFreqRatio).toBeGreaterThanOrEqual(0);
     expect(result.frequencyMetrics.highFreqRatio).toBeLessThanOrEqual(1);
-  });
-
-  it('physicalTests are booleans', () => {
-    const imgData = makeImageData(64, 64, () => [100, 150, 200]);
-    const result = analyzeImage(imgData);
-    expect(typeof result.physicalTests.lightConsistency).toBe('boolean');
-    expect(typeof result.physicalTests.gradientStructure).toBe('boolean');
-    expect(typeof result.physicalTests.frequencyNormal).toBe('boolean');
+    expect(typeof result.physicalTests.noCheckerboarding).toBe('boolean');
   });
 });

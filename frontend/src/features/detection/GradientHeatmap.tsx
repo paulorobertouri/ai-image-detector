@@ -4,6 +4,7 @@ interface GradientHeatmapProps {
   magnitude: Float32Array;
   width: number;
   height: number;
+  ariaLabel?: string;
 }
 
 /** Maps a normalised value [0,1] to a viridis-like RGBA colour. */
@@ -32,6 +33,7 @@ export const GradientHeatmap: React.FC<GradientHeatmapProps> = ({
   magnitude,
   width,
   height,
+  ariaLabel = 'Gradient magnitude heatmap',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -65,7 +67,7 @@ export const GradientHeatmap: React.FC<GradientHeatmapProps> = ({
     <canvas
       ref={canvasRef}
       className='h-full w-full rounded-xl object-contain'
-      aria-label='Gradient magnitude heatmap'
+      aria-label={ariaLabel}
     />
   );
 };
