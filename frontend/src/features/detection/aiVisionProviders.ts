@@ -27,12 +27,12 @@ export const VISION_SUGGESTED_MODELS: Record<VisionProviderId, string[]> = {
   gemini: [
     'gemini-3.5-flash-lite',
     'gemini-flash-lite-latest',
-    'gemini-3.7-flash',
     'gemini-3.8-flash',
-    'gemini-2.5-flash',
+    'gemini-4-neon',
+    'gemini-4-carbon',
   ],
-  openai: ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-5.4-mini'],
-  claude: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+  openai: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'],
+  claude: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'],
   'openai-compatible': ['qwen3-vl:8b', 'llama3.2-vision', 'gpt-6-luna'],
 };
 
