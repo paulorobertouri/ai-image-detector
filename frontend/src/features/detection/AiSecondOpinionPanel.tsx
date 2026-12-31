@@ -385,6 +385,47 @@ export const AiSecondOpinionPanel: React.FC<AiSecondOpinionPanelProps> = ({
                 {opinion.summary}
               </p>
 
+              {(opinion.mediaType || opinion.isEdited !== undefined) && (
+                <div className='flex flex-wrap gap-2 text-xs font-semibold'>
+                  {opinion.mediaType && (
+                    <span className='rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300'>
+                      Media:{' '}
+                      {opinion.mediaType === 'DRAWING_OR_ILLUSTRATION'
+                        ? 'Drawing / Illustration'
+                        : opinion.mediaType === 'DIGITAL_GRAPHIC'
+                          ? 'Digital Graphic'
+                          : 'Photograph'}
+                    </span>
+                  )}
+                  {opinion.isEdited !== undefined && (
+                    <span
+                      className={
+                        opinion.isEdited
+                          ? 'rounded-full border border-fuchsia-200 bg-fuchsia-50 px-2.5 py-0.5 text-fuchsia-800 dark:border-fuchsia-800 dark:bg-fuchsia-950/50 dark:text-fuchsia-300'
+                          : 'rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      }
+                    >
+                      {opinion.isEdited
+                        ? 'Edits / Manipulation Suspected'
+                        : 'No Visual Edits Reported'}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {opinion.editedAreas && opinion.editedAreas.length > 0 && (
+                <div>
+                  <p className='text-xs font-semibold uppercase tracking-wide text-fuchsia-700 dark:text-fuchsia-400'>
+                    Suspected Edited Areas
+                  </p>
+                  <ul className='mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300'>
+                    {opinion.editedAreas.map(area => (
+                      <li key={area}>{area}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className='grid gap-3 sm:grid-cols-2'>
                 <div>
                   <p className='text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400'>

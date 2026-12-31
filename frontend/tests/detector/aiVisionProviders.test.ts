@@ -89,14 +89,17 @@ describe('aiVisionProviders', () => {
     ).toBe(false);
   });
 
-  it('parses fenced JSON vision responses and clamps confidence', () => {
+  it('parses fenced JSON vision responses including mediaType, isEdited, and editedAreas', () => {
     const opinion = parseVisionResponseText(
-      '```json\n{"verdict":"LIKELY_AI","confidence":140,"summary":"Synthetic skin texture.","visualArtifacts":["Asymmetric earrings"],"authenticityCues":[]}\n```',
+      '```json\n{"verdict":"LIKELY_AI","mediaType":"DRAWING_OR_ILLUSTRATION","isEdited":true,"editedAreas":["Top-left badge"],"confidence":140,"summary":"Synthetic skin texture.","visualArtifacts":["Asymmetric earrings"],"authenticityCues":[]}\n```',
       'gemini',
       'gemini-3.5-flash-lite',
     );
 
     expect(opinion.verdict).toBe('LIKELY_AI');
+    expect(opinion.mediaType).toBe('DRAWING_OR_ILLUSTRATION');
+    expect(opinion.isEdited).toBe(true);
+    expect(opinion.editedAreas).toEqual(['Top-left badge']);
     expect(opinion.confidence).toBe(100);
     expect(opinion.visualArtifacts).toEqual(['Asymmetric earrings']);
   });

@@ -1,38 +1,110 @@
-import { Download, History, RotateCcw, Scan, Trash2 } from 'lucide-react';
-import React, { useEffect } from 'react';
+import {
+  Download,
+  GitCompare,
+  History,
+  RotateCcw,
+  Scan,
+  Trash2,
+} from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useI18n } from '@/common/I18n';
+import { LanguageSelector } from '@/common/LanguageSelector';
 import { ThemeToggle } from '@/common/ThemeToggle';
 
 import { AiSecondOpinionPanel } from './AiSecondOpinionPanel';
-import { ForensicVisualizations } from './ForensicVisualizations';
+import { type ComparedEntry, ComparisonPanel } from './ComparisonPanel';
+import {
+  type ForensicMapMode,
+  ForensicVisualizations,
+} from './ForensicVisualizations';
 import { ImageDropzone } from './ImageDropzone';
+import { MediaAndEditPanel } from './MediaAndEditPanel';
 import { MetadataPanel } from './MetadataPanel';
 import { MetricsDisplay } from './MetricsDisplay';
 import { VerdictBadge } from './VerdictBadge';
+import { analyzeImage, loadImageData } from './imageAnalyzer';
+import { inspectImageMetadata } from './metadataInspector';
 import {
   buildForensicReport,
   downloadForensicJson,
   downloadForensicMarkdown,
 } from './reportExport';
+import {
+  SAMPLE_SUBJECT_GROUPS,
+  type SampleCase,
+  type SampleCategory,
+  sampleAssetUrl,
+} from './sampleCatalog';
 import { useImageAnalysis } from './useImageAnalysis';
 
-const SAMPLE_SUBJECTS = [
-  'cat',
-  'dog',
-  'person',
-  'flower',
-  'landscape',
-  'city',
-  'food',
-  'car',
-  'bird',
-  'book',
-] as const;
+type LabFilter = 'all' | 'real-ai' | 'edited' | 'drawing';
 
-const sampleAssetUrl = (fileName: string) =>
-  `${import.meta.env.BASE_URL}samples/all/${fileName}`;
+const CATEGORY_BADGE_STYLES: Record<
+  SampleCategory,
+  { badge: string; border: string; header: string }
+> = {
+  real: {
+    badge: 'bg-emerald-600/90 text-white',
+    border: 'hover:border-emerald-500',
+    header: 'text-emerald-700 dark:text-emerald-400',
+  },
+  ai: {
+    badge: 'bg-red-600/90 text-white',
+    border: 'hover:border-red-500',
+    header: 'text-red-700 dark:text-red-400',
+  },
+  edited: {
+    badge: 'bg-fuchsia-600/90 text-white',
+    border: 'hover:border-fuchsia-500',
+    header: 'text-fuchsia-700 dark:text-fuchsia-400',
+  },
+  drawing: {
+    badge: 'bg-indigo-600/90 text-white',
+    border: 'hover:border-indigo-500',
+    header: 'text-indigo-700 dark:text-indigo-400',
+  },
+};
+
+async function fetchSampleAsFile(fileName: string): Promise<File | null> {
+  const res = await fetch(sampleAssetUrl(fileName));
+  if (!res.ok) return null;
+  const blob = await res.blob();
+  return new File([blob], fileName, {
+    type: blob.type || 'image/jpeg',
+  });
+}
+
+async function analyzeFileQuick(
+  file: File,
+  label: string,
+): Promise<ComparedEntry> {
+  const [loaded, buffer] = await Promise.all([
+    loadImageData(file),
+    file.arrayBuffer(),
+  ]);
+  const metadata = inspectImageMetadata(buffer, {
+    mimeType: file.type,
+    fileSizeBytes: file.size,
+    originalWidth: loaded.originalWidth,
+    originalHeight: loaded.originalHeight,
+  });
+  const result = analyzeImage(
+    loaded.imageData,
+    loaded.resavedImageData,
+    metadata,
+  );
+  return {
+    filename: file.name,
+    label,
+    previewUrl: loaded.objectUrl,
+    result,
+    file,
+  };
+}
 
 export const DetectorPage: React.FC = () => {
+  const { t } = useI18n();
   const {
     state,
     history,
@@ -42,6 +114,35 @@ export const DetectorPage: React.FC = () => {
     reset,
     clearHistory,
   } = useImageAnalysis();
+
+  const [labFilter, setLabFilter] = useState<LabFilter>('all');
+  const [comparison, setComparison] = useState<{
+    left: ComparedEntry;
+    right: ComparedEntry;
+  } | null>(null);
+  const [isComparing, setIsComparing] = useState(false);
+  const [requestedMapMode, setRequestedMapMode] =
+    useState<ForensicMapMode | null>(null);
+
+  const comparisonUrlsRef = useRef<string[]>([]);
+  const vizSectionRef = useRef<HTMLDivElement>(null);
+
+  const clearComparison = useCallback(() => {
+    for (const url of comparisonUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    comparisonUrlsRef.current = [];
+    setComparison(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const url of comparisonUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      comparisonUrlsRef.current = [];
+    };
+  }, []);
 
   // Allow pasting images directly from clipboard (Ctrl+V / Cmd+V)
   useEffect(() => {
@@ -68,13 +169,51 @@ export const DetectorPage: React.FC = () => {
   }, [analyse]);
 
   const handleSampleClick = async (fileName: string) => {
-    const res = await fetch(sampleAssetUrl(fileName));
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const file = new File([blob], fileName, {
-      type: blob.type || 'image/jpeg',
-    });
+    const file = await fetchSampleAsFile(fileName);
+    if (!file) return;
+    setRequestedMapMode(null);
     analyse(file);
+  };
+
+  const handleCompareCases = async (
+    leftCase: SampleCase,
+    rightCase: SampleCase,
+  ) => {
+    setIsComparing(true);
+    try {
+      const [leftFile, rightFile] = await Promise.all([
+        fetchSampleAsFile(leftCase.fileName),
+        fetchSampleAsFile(rightCase.fileName),
+      ]);
+      if (!leftFile || !rightFile) return;
+
+      const [leftEntry, rightEntry] = await Promise.all([
+        analyzeFileQuick(leftFile, leftCase.label),
+        analyzeFileQuick(rightFile, rightCase.label),
+      ]);
+
+      for (const url of comparisonUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      comparisonUrlsRef.current = [leftEntry.previewUrl, rightEntry.previewUrl];
+      setComparison({ left: leftEntry, right: rightEntry });
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.scrollTo === 'function'
+      ) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } finally {
+      setIsComparing(false);
+    }
+  };
+
+  const handleJumpToEditMap = () => {
+    setRequestedMapMode('tampering');
+    vizSectionRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    });
   };
 
   const handleExportJson = () => {
@@ -97,6 +236,15 @@ export const DetectorPage: React.FC = () => {
     downloadForensicMarkdown(report);
   };
 
+  const visibleCategories: SampleCategory[] =
+    labFilter === 'all'
+      ? ['real', 'ai', 'edited', 'drawing']
+      : labFilter === 'real-ai'
+        ? ['real', 'ai']
+        : labFilter === 'edited'
+          ? ['real', 'edited']
+          : ['real', 'drawing'];
+
   return (
     <main className='min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100'>
       {/* Header */}
@@ -106,11 +254,10 @@ export const DetectorPage: React.FC = () => {
             <Scan size={22} className='text-sky-500' />
             <div>
               <h1 className='text-base font-bold leading-tight'>
-                AI Image Detector
+                {t('app.title')}
               </h1>
               <p className='hidden text-xs text-slate-500 dark:text-slate-400 sm:block'>
-                Gradient field PCA · 2D FFT · ELA · EXIF/C2PA · Optional AI
-                Vision
+                {t('app.subtitle')}
               </p>
             </div>
           </div>
@@ -122,26 +269,45 @@ export const DetectorPage: React.FC = () => {
                 className='flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
               >
                 <RotateCcw size={14} />
-                Reset
+                {t('action.reset')}
               </button>
             )}
+            <LanguageSelector />
             <ThemeToggle />
           </div>
         </div>
       </header>
 
       <div className='mx-auto max-w-5xl p-4 sm:p-6'>
+        {/* Side-by-Side Comparison Panel */}
+        {isComparing && (
+          <div className='mb-6 flex items-center justify-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200'>
+            <div className='h-5 w-5 animate-spin rounded-full border-2 border-sky-300 border-t-sky-600' />
+            Running local pixel forensics on both images...
+          </div>
+        )}
+
+        {comparison && (
+          <ComparisonPanel
+            left={comparison.left}
+            right={comparison.right}
+            onInspect={entry => {
+              analyse(entry.file);
+              clearComparison();
+            }}
+            onClose={clearComparison}
+          />
+        )}
+
         {/* Upload area (shown when idle or on error) */}
         {(state.status === 'idle' || state.status === 'error') && (
           <section className='grid gap-6'>
             <div className='text-center'>
               <h2 className='text-2xl font-bold tracking-tight'>
-                Detect AI-Generated Images
+                {t('home.title')}
               </h2>
               <p className='mt-2 text-slate-600 dark:text-slate-400'>
-                Upload, drop, or paste (Ctrl+V) a photo to run local pixel
-                forensics, EXIF/C2PA inspection, and optional multimodal AI
-                verification.
+                {t('home.description')}
               </p>
             </div>
 
@@ -169,27 +335,27 @@ export const DetectorPage: React.FC = () => {
                 </p>
                 <ul className='list-disc space-y-1 pl-4'>
                   <li>
-                    <strong>β (Spectral Slope):</strong> Natural photographs
-                    follow a 1/f² power-law (β ≈ 2). AI models often deviate.
+                    <strong>Photo vs Drawing Check:</strong> Measures flat-fill
+                    coverage, quantized color &amp; luminance concentration,
+                    bimodal ink/vector edges, and smooth-region sensor noise to
+                    separate drawings/illustrations from real camera photos.
                   </li>
                   <li>
-                    <strong>χ (Checkerboard Stat):</strong> Detects periodic
-                    upsampling artifacts common in GANs and diffusion decoders.
+                    <strong>Edit &amp; Tampering Localization:</strong> Combines
+                    edge-normalized ELA z-scores and local noise discontinuities
+                    across a block grid to pinpoint and highlight edited or
+                    spliced regions directly on the image.
                   </li>
                   <li>
-                    <strong>ρ (Anisotropy):</strong> Physical light creates
-                    directional edges (ρ &gt; 1.15). Synthetic textures can look
-                    overly isotropic.
+                    <strong>β (Spectral Slope) &amp; χ (Checkerboard):</strong>{' '}
+                    Verifies natural 1/f^β light falloff and checks for periodic
+                    GAN/diffusion upsampling grids in the 2D FFT spectrum.
                   </li>
                   <li>
-                    <strong>ELA (Error Level Analysis):</strong> Measures pixel
-                    differences after 90% JPEG re-compression to expose
-                    mismatched regions.
-                  </li>
-                  <li>
-                    <strong>EXIF / C2PA Metadata:</strong> Inspects raw file
-                    bytes for camera headers, Content Credentials, and embedded
-                    AI generator tags.
+                    <strong>EXIF / C2PA &amp; Software Provenance:</strong>{' '}
+                    Inspects raw bytes for camera headers, Content Credentials,
+                    AI generator tags, photo-editing software, and illustration
+                    tool markers.
                   </li>
                 </ul>
                 <p className='mt-2 text-xs italic text-slate-500 dark:text-slate-400'>
@@ -219,6 +385,15 @@ export const DetectorPage: React.FC = () => {
               <VerdictBadge
                 verdict={state.result.verdict}
                 aiLikelihood={state.result.aiLikelihood}
+                illustrationAnalysis={state.result.illustrationAnalysis}
+                tamperingAnalysis={state.result.tamperingAnalysis}
+                onInspectEdits={handleJumpToEditMap}
+              />
+
+              {/* Photo vs Drawing + Edit & Tampering summary cards */}
+              <MediaAndEditPanel
+                result={state.result}
+                onJumpToEditMap={handleJumpToEditMap}
               />
 
               {/* Export toolbar */}
@@ -246,6 +421,14 @@ export const DetectorPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Interactive Forensic Visualizations (Edit Localization / Gradient PCA / ELA / 2D FFT) */}
+              <ForensicVisualizations
+                result={state.result}
+                previewUrl={state.previewUrl}
+                requestedMode={requestedMapMode}
+                sectionRef={vizSectionRef}
+              />
+
               {/* Optional Multimodal AI Vision Second Opinion */}
               <AiSecondOpinionPanel
                 file={state.file}
@@ -258,9 +441,6 @@ export const DetectorPage: React.FC = () => {
               <div className='rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900'>
                 <MetricsDisplay result={state.result} />
               </div>
-
-              {/* Interactive Forensic Visualizations (Gradient PCA / ELA / 2D FFT) */}
-              <ForensicVisualizations result={state.result} />
 
               {/* Analyse another */}
               <ImageDropzone onFile={analyse} />
@@ -359,98 +539,137 @@ export const DetectorPage: React.FC = () => {
           </section>
         )}
 
-        {/* Sample Images Section */}
-        <section className='mt-12 rounded-2xl border border-slate-200 bg-white/50 p-6 dark:border-slate-800 dark:bg-slate-900/50'>
-          <div className='mb-6 flex items-center justify-between'>
-            <h2 className='text-lg font-bold'>
-              Interactive Forensic Laboratory
-            </h2>
-            <p className='text-xs text-slate-500'>
-              Subject-based comparison suite
-            </p>
+        {/* Interactive Forensic Laboratory (24 curated cases: Real, Similar AI, Edited, Drawing) */}
+        <section className='mt-12 rounded-2xl border border-slate-200 bg-white/70 p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/60'>
+          <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
+            <div>
+              <h2 className='text-lg font-bold'>
+                Interactive Forensic Laboratory
+              </h2>
+              <p className='text-xs text-slate-500 dark:text-slate-400'>
+                Matched real pre-AI photos, similar AI twins, locally edited
+                photos, and drawings ({SAMPLE_SUBJECT_GROUPS.length * 4}{' '}
+                verified cases across {SAMPLE_SUBJECT_GROUPS.length} subjects)
+              </p>
+            </div>
+
+            <div
+              role='group'
+              aria-label='Filter laboratory cases'
+              className='flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800'
+            >
+              {(
+                [
+                  { id: 'all', label: 'All (4 types)' },
+                  { id: 'real-ai', label: 'Real vs Similar AI' },
+                  { id: 'edited', label: 'Real vs Edited' },
+                  { id: 'drawing', label: 'Photo vs Drawing' },
+                ] as const
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type='button'
+                  onClick={() => setLabFilter(tab.id)}
+                  className={[
+                    'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+                    labFilter === tab.id
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
+                  ].join(' ')}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className='space-y-8'>
-            {SAMPLE_SUBJECTS.map(subject => (
+            {SAMPLE_SUBJECT_GROUPS.map(group => (
               <div
-                key={subject}
-                className='border-t border-slate-100 pt-6 first:border-0 first:pt-0 dark:border-slate-800'
+                key={group.id}
+                className='border-t border-slate-200/80 pt-6 first:border-0 first:pt-0 dark:border-slate-800'
               >
-                <div className='mb-4 flex items-center gap-2'>
-                  <h3 className='text-sm font-bold capitalize text-slate-900 dark:text-slate-100'>
-                    {subject}s
-                  </h3>
-                  <div className='h-px flex-1 bg-slate-100 dark:bg-slate-800' />
+                <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
+                  <div>
+                    <h3 className='text-sm font-bold text-slate-900 dark:text-slate-100'>
+                      {group.title}
+                    </h3>
+                    <p className='text-xs text-slate-500 dark:text-slate-400'>
+                      {group.subtitle}
+                    </p>
+                  </div>
+
+                  <div className='flex flex-wrap gap-2'>
+                    <button
+                      type='button'
+                      onClick={() =>
+                        handleCompareCases(group.cases.real, group.cases.ai)
+                      }
+                      className='inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-sky-500 hover:text-sky-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-400'
+                    >
+                      <GitCompare size={12} />
+                      Compare Real vs AI
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() =>
+                        handleCompareCases(group.cases.real, group.cases.edited)
+                      }
+                      className='inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-fuchsia-500 hover:text-fuchsia-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-fuchsia-400'
+                    >
+                      <GitCompare size={12} />
+                      Compare Real vs Edited
+                    </button>
+                  </div>
                 </div>
 
-                <div className='grid grid-cols-2 gap-6'>
-                  {/* Real Column */}
-                  <div>
-                    <p className='mb-2 text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400'>
-                      Authentic Photography
-                    </p>
-                    <div className='grid grid-cols-2 gap-2'>
-                      {[1, 2].map(num => {
-                        const fileName = `${subject}_real_000${num}.jpg`;
-                        return (
-                          <button
-                            key={fileName}
-                            type='button'
-                            onClick={() => handleSampleClick(fileName)}
-                            className='group relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition hover:border-emerald-500 dark:border-slate-700 dark:bg-slate-800'
+                <div
+                  className={[
+                    'grid gap-3',
+                    visibleCategories.length === 4
+                      ? 'grid-cols-2 lg:grid-cols-4'
+                      : 'grid-cols-2',
+                  ].join(' ')}
+                >
+                  {visibleCategories.map(category => {
+                    const item = group.cases[category];
+                    const style = CATEGORY_BADGE_STYLES[category];
+                    return (
+                      <button
+                        key={item.id}
+                        type='button'
+                        onClick={() => handleSampleClick(item.fileName)}
+                        className={`group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition ${style.border} dark:border-slate-700 dark:bg-slate-900`}
+                      >
+                        <div className='relative aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-slate-800'>
+                          <img
+                            src={sampleAssetUrl(item.fileName)}
+                            alt={item.alt}
+                            loading='lazy'
+                            className='h-full w-full object-cover transition group-hover:scale-105'
+                          />
+                          <span
+                            className={`absolute bottom-1.5 right-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-sm ${style.badge}`}
                           >
-                            <img
-                              src={sampleAssetUrl(fileName)}
-                              alt={`${subject} real ${num}`}
-                              loading='lazy'
-                              className='h-full w-full object-cover transition group-hover:scale-110'
-                              onError={e =>
-                                (e.currentTarget.parentElement!.style.display =
-                                  'none')
-                              }
-                            />
-                            <div className='absolute bottom-1 right-1 rounded bg-emerald-500/80 px-1 text-[8px] font-bold text-white'>
-                              REAL
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* AI Column */}
-                  <div>
-                    <p className='mb-2 text-[10px] font-bold uppercase tracking-widest text-red-600 dark:text-red-400'>
-                      Synthetic Generation
-                    </p>
-                    <div className='grid grid-cols-2 gap-2'>
-                      {[1, 2].map(num => {
-                        const fileName = `${subject}_ai_000${num}.jpg`;
-                        return (
-                          <button
-                            key={fileName}
-                            type='button'
-                            onClick={() => handleSampleClick(fileName)}
-                            className='group relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition hover:border-red-500 dark:border-slate-700 dark:bg-slate-800'
+                            {item.label}
+                          </span>
+                        </div>
+                        <div className='p-2.5'>
+                          <p
+                            className={`text-[11px] font-bold uppercase tracking-wider ${style.header}`}
                           >
-                            <img
-                              src={sampleAssetUrl(fileName)}
-                              alt={`${subject} AI ${num}`}
-                              loading='lazy'
-                              className='h-full w-full object-cover transition group-hover:scale-110'
-                              onError={e =>
-                                (e.currentTarget.parentElement!.style.display =
-                                  'none')
-                              }
-                            />
-                            <div className='absolute bottom-1 right-1 rounded bg-red-500/80 px-1 text-[8px] font-bold text-white'>
-                              AI
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                            {item.label}
+                          </p>
+                          <p className='mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-300'>
+                            {item.description}
+                          </p>
+                          <p className='mt-1 truncate text-[10px] text-slate-400 dark:text-slate-500'>
+                            {item.provenance}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}

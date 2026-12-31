@@ -25,6 +25,9 @@ describe('reportExport', () => {
         hasC2pa: true,
         software: 'ComfyUI',
         aiGeneratorHints: ['ComfyUI'],
+        editingSoftwareHints: ['Adobe Photoshop'],
+        drawingSoftwareHints: ['Procreate'],
+        hasEditHistory: true,
       },
     );
 
@@ -33,6 +36,9 @@ describe('reportExport', () => {
       model: 'gemini-3.5-flash-lite',
       verdict: 'LIKELY_AI',
       confidence: 92,
+      mediaType: 'PHOTOGRAPH',
+      isEdited: true,
+      editedAreas: ['Lower-right corner object splice'],
       summary: 'Synthetic lighting and upsampling traces.',
       visualArtifacts: ['Irregular finger geometry'],
       authenticityCues: [],
@@ -42,10 +48,15 @@ describe('reportExport', () => {
     const md = toForensicReportMarkdown(report);
     expect(md).toContain('# AI Image Forensic Report');
     expect(md).toContain('sample.png');
+    expect(md).toContain('## Photo vs Drawing Analysis');
+    expect(md).toContain('## Edit & Tampering Localization');
     expect(md).toContain('## Metadata & Provenance');
     expect(md).toContain('ComfyUI');
+    expect(md).toContain('Adobe Photoshop');
+    expect(md).toContain('Procreate');
     expect(md).toContain('## AI Vision Second Opinion');
     expect(md).toContain('LIKELY_AI (92% confidence)');
+    expect(md).toContain('Lower-right corner object splice');
     expect(md).toContain('Irregular finger geometry');
   });
 });

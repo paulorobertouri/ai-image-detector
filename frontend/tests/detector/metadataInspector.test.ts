@@ -106,5 +106,39 @@ describe('inspectImageMetadata', () => {
     expect(findings.hasExif).toBe(true);
     expect(findings.cameraMake).toBe('Canon');
     expect(findings.aiGeneratorHints).toEqual([]);
+    expect(findings.editingSoftwareHints).toEqual([]);
+    expect(findings.drawingSoftwareHints).toEqual([]);
+    expect(findings.hasEditHistory).toBe(false);
+  });
+
+  it('detects photo editing software, XMP edit history, and illustration software hints', () => {
+    const jpgMagic = [0xff, 0xd8, 0xff, 0xe1];
+    const editedBuf = makeBufferFromBytesAndText(
+      jpgMagic,
+      'Adobe Photoshop 25.0 xmpMM:History stEvt:action saved GIMP',
+    );
+    const editedFindings = inspectImageMetadata(editedBuf, {
+      mimeType: 'image/jpeg',
+      fileSizeBytes: editedBuf.byteLength,
+      originalWidth: 1200,
+      originalHeight: 800,
+    });
+    expect(editedFindings.editingSoftwareHints).toContain('Adobe Photoshop');
+    expect(editedFindings.editingSoftwareHints).toContain('GIMP');
+    expect(editedFindings.hasEditHistory).toBe(true);
+
+    const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    const drawBuf = makeBufferFromBytesAndText(
+      pngMagic,
+      'Software: Procreate 5.3 Krita',
+    );
+    const drawFindings = inspectImageMetadata(drawBuf, {
+      mimeType: 'image/png',
+      fileSizeBytes: drawBuf.byteLength,
+      originalWidth: 1000,
+      originalHeight: 1000,
+    });
+    expect(drawFindings.drawingSoftwareHints).toContain('Procreate');
+    expect(drawFindings.drawingSoftwareHints).toContain('Krita');
   });
 });

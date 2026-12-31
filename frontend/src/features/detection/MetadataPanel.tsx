@@ -100,6 +100,36 @@ export const MetadataPanel: React.FC<MetadataPanelProps> = ({ metadata }) => {
           </div>
         </div>
       )}
+
+      {((metadata.editingSoftwareHints &&
+        metadata.editingSoftwareHints.length > 0) ||
+        metadata.hasEditHistory) && (
+        <div className='mt-3 flex items-start gap-2 rounded-xl border border-fuchsia-300 bg-fuchsia-50 p-2.5 text-xs text-fuchsia-900 dark:border-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-200'>
+          <AlertTriangle size={14} className='mt-0.5 shrink-0' />
+          <div>
+            <p className='font-bold'>Photo Editing Traces in Metadata</p>
+            <p className='mt-0.5'>
+              {[
+                ...(metadata.editingSoftwareHints ?? []),
+                ...(metadata.hasEditHistory ? ['XMP Edit History'] : []),
+              ].join(', ')}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {metadata.drawingSoftwareHints &&
+        metadata.drawingSoftwareHints.length > 0 && (
+          <div className='mt-3 flex items-start gap-2 rounded-xl border border-indigo-300 bg-indigo-50 p-2.5 text-xs text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200'>
+            <FileCode2 size={14} className='mt-0.5 shrink-0' />
+            <div>
+              <p className='font-bold'>Illustration Software Signature</p>
+              <p className='mt-0.5'>
+                {metadata.drawingSoftwareHints.join(', ')}
+              </p>
+            </div>
+          </div>
+        )}
     </div>
   );
 };

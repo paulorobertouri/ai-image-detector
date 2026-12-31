@@ -121,9 +121,9 @@ export const MetricsDisplay: React.FC<MetricsDisplayProps> = ({ result }) => {
         symbol='β'
         name='Spectral Slope'
         value={frequencyMetrics.spectralSlope}
-        normalRange='1.6 – 2.6'
+        normalRange='1.6 – 3.1'
         pass={physicalTests.lightConsistency}
-        description='Natural images follow a 1/f² power-law decay. AI models violate this due to synthetic upsampling and noise.'
+        description='Natural photographs follow a 1/f^β power-law decay (typically 1.6 to 3.1 including shallow-depth portraits). AI models often deviate.'
         calculus='Linear regression on log-log Power Spectrum (2D FFT).'
       />
       <MetricRow

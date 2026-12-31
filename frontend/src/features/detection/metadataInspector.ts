@@ -26,6 +26,36 @@ const AI_SIGNATURE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 
 const C2PA_REGEX = /\bc2pa\b|c2pa\.actions|jumb.*c2pa|contentcredentials/i;
 
+const EDITING_SOFTWARE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: 'Adobe Photoshop', regex: /adobe\s*photoshop|\bphotoshop\b/i },
+  { label: 'Adobe Lightroom', regex: /adobe\s*lightroom|\blightroom\b/i },
+  { label: 'GIMP', regex: /\bgimp\b/i },
+  { label: 'Affinity Photo', regex: /affinity\s*photo/i },
+  { label: 'Snapseed', regex: /\bsnapseed\b/i },
+  { label: 'Photopea', regex: /\bphotopea\b/i },
+  { label: 'Pixelmator', regex: /\bpixelmator\b/i },
+  { label: 'Canva', regex: /\bcanva\b/i },
+  { label: 'PicsArt', regex: /\bpicsart\b/i },
+  { label: 'Facetune', regex: /\bfacetune\b/i },
+  { label: 'Paint.NET', regex: /paint\.net/i },
+];
+
+const DRAWING_SOFTWARE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: 'Procreate', regex: /\bprocreate\b/i },
+  { label: 'Clip Studio Paint', regex: /clip\s*studio/i },
+  { label: 'Krita', regex: /\bkrita\b/i },
+  { label: 'Adobe Illustrator', regex: /adobe\s*illustrator/i },
+  { label: 'Inkscape', regex: /\binkscape\b/i },
+  { label: 'ibisPaint', regex: /\bibispaint\b/i },
+  { label: 'MediBang Paint', regex: /\bmedibang\b/i },
+  { label: 'Aseprite', regex: /\baseprite\b/i },
+  { label: 'Corel Painter', regex: /corel\s*painter/i },
+  { label: 'Figma', regex: /\bfigma\b/i },
+];
+
+const EDIT_HISTORY_REGEX =
+  /xmpMM:History|stEvt:action|photoshop:History|photoshop:DocumentAncestors/i;
+
 function detectFormat(bytes: Uint8Array, mimeType: string): string {
   if (
     bytes.length >= 3 &&
@@ -198,6 +228,8 @@ export function inspectImageMetadata(
   const hasC2pa = C2PA_REGEX.test(rawText);
 
   const aiGeneratorHints: string[] = [];
+  const editingSoftwareHints: string[] = [];
+  const drawingSoftwareHints: string[] = [];
   const searchCorpus = [exif.software ?? '', rawText].join('\n');
 
   for (const sig of AI_SIGNATURE_PATTERNS) {
@@ -205,6 +237,20 @@ export function inspectImageMetadata(
       aiGeneratorHints.push(sig.label);
     }
   }
+
+  for (const sig of EDITING_SOFTWARE_PATTERNS) {
+    if (sig.regex.test(searchCorpus)) {
+      editingSoftwareHints.push(sig.label);
+    }
+  }
+
+  for (const sig of DRAWING_SOFTWARE_PATTERNS) {
+    if (sig.regex.test(searchCorpus)) {
+      drawingSoftwareHints.push(sig.label);
+    }
+  }
+
+  const hasEditHistory = EDIT_HISTORY_REGEX.test(rawText);
 
   return {
     format,
@@ -217,5 +263,8 @@ export function inspectImageMetadata(
     ...(exif.cameraModel ? { cameraModel: exif.cameraModel } : {}),
     ...(exif.software ? { software: exif.software } : {}),
     aiGeneratorHints,
+    editingSoftwareHints,
+    drawingSoftwareHints,
+    hasEditHistory,
   };
 }

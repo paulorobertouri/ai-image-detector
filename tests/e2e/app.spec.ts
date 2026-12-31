@@ -24,7 +24,7 @@ const saveDocShot = async (
 };
 
 test.describe('AI Image Detector', () => {
-  test('loads landing page, verifies sample lab assets, and toggles dark theme', async ({
+  test('loads landing page, verifies 4-type sample lab assets, and toggles dark theme', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -38,13 +38,20 @@ test.describe('AI Image Detector', () => {
       page.getByText(/drop an image or click to upload/i),
     ).toBeVisible();
 
-    // Ensure Interactive Forensic Laboratory sample images load cleanly
-    const sampleImg = page.getByAltText('cat real 1');
-    await expect(sampleImg).toBeVisible();
-    const naturalWidth = await sampleImg.evaluate(
-      (img: HTMLImageElement) => img.naturalWidth,
-    );
-    expect(naturalWidth).toBeGreaterThan(0);
+    // Ensure Interactive Forensic Laboratory sample images load cleanly for all 4 types
+    for (const alt of [
+      'cat real 1',
+      'cat ai 1',
+      'cat edited 1',
+      'cat drawing 1',
+    ]) {
+      const sampleImg = page.getByAltText(alt);
+      await expect(sampleImg).toBeVisible();
+      const naturalWidth = await sampleImg.evaluate(
+        (img: HTMLImageElement) => img.naturalWidth,
+      );
+      expect(naturalWidth).toBeGreaterThan(0);
+    }
 
     await page.screenshot({
       path: path.join(EVIDENCE_DIR, '01_app_loaded.png'),
@@ -56,35 +63,68 @@ test.describe('AI Image Detector', () => {
     await saveDocShot(page, '02-landing-dark.png');
   });
 
-  test('analyses real & AI sample images, switches forensic maps, tracks history, and checks mobile layout', async ({
+  test('analyses real, AI, edited (with localized boxes), and drawing cases plus side-by-side comparison', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    // Analyze authentic sample photo
+    // 1. Analyze authentic real sample photo
     await page.getByRole('button', { name: /cat real 1/i }).click();
     await expect(page.getByText('Pixel Forensics Verdict')).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText('Metadata & Provenance')).toBeVisible();
+    await expect(page.getByText('Photo vs Drawing Check')).toBeVisible();
+    await expect(page.getByText('No Localized Edits Detected')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Export Markdown' }),
     ).toBeVisible();
     await saveDocShot(page, '03-forensic-results-real.png');
 
-    // Analyze synthetic sample and switch visualization tabs
-    await page.getByRole('button', { name: /cat ai 1/i }).click();
-    await expect(page.getByText('Session History (2)')).toBeVisible({
+    // 2. Analyze locally edited photo and verify Edit Localization overlay + detected region
+    await page.getByRole('button', { name: /cat edited 1/i }).click();
+    await expect(page.getByText('Edited / Tampered Photo')).toBeVisible({
       timeout: 15_000,
     });
+    await expect(
+      page.getByLabel('Localized edit anomaly overlay'),
+    ).toBeVisible();
+    await expect(page.getByText(/Detected Edit Regions/i)).toBeVisible();
+    await saveDocShot(page, '07-edit-localization.png');
+
+    // 3. Analyze hand-drawn / non-photo illustration and verify Drawing verdict
+    await page.getByRole('button', { name: /car drawing 1/i }).click();
+    await expect(
+      page
+        .getByRole('status')
+        .getByText('Drawing / Illustration', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // 4. Analyze similar AI sample and switch visualization tabs
+    await page.getByRole('button', { name: /cat ai 1/i }).click();
+    await expect(page.getByText('Session History (4)')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByRole('status').getByText('AI-Generated'),
+    ).toBeVisible();
 
     await page.getByRole('tab', { name: 'ELA Map' }).click();
     await expect(page.getByLabel('Error level analysis heatmap')).toBeVisible();
     await page.getByRole('tab', { name: '2D FFT Spectrum' }).click();
     await expect(page.getByLabel('2D FFT power spectrum')).toBeVisible();
     await saveDocShot(page, '04-forensic-ela-fft.png');
+
+    // 5. Run Side-by-Side Comparison (Real vs Similar AI)
+    await page
+      .getByRole('button', { name: 'Compare Real vs AI' })
+      .first()
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'Side-by-Side Forensic Comparison' }),
+    ).toBeVisible({ timeout: 15_000 });
+    await saveDocShot(page, '08-side-by-side-comparison.png');
 
     // Verify 390x844 mobile viewport has zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
@@ -112,6 +152,9 @@ test.describe('AI Image Detector', () => {
                     {
                       text: JSON.stringify({
                         verdict: 'LIKELY_AI',
+                        mediaType: 'PHOTOGRAPH',
+                        isEdited: false,
+                        editedAreas: [],
                         confidence: 87,
                         summary:
                           'Unusually uniform fur texture and synthetic lighting gradients.',
