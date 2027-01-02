@@ -6,7 +6,7 @@ import {
   useState,
 } from 'react';
 
-export type Locale = 'en-US' | 'pt-BR' | 'es-ES' | 'fr-FR';
+export type Locale = 'en-US' | 'pt-BR' | 'es-MX' | 'fr-CA';
 
 const dictionaries: Record<Locale, Record<string, string>> = {
   'en-US': {
@@ -29,7 +29,7 @@ const dictionaries: Record<Locale, Record<string, string>> = {
     'home.description':
       'Envie, solte ou cole (Ctrl+V) uma imagem para detectar IA, mostrar onde uma foto foi editada ou distinguir desenhos de fotografias.',
   },
-  'es-ES': {
+  'es-MX': {
     'language.label': 'Idioma',
     'app.title': 'Detector de imágenes con IA',
     'app.subtitle':
@@ -39,7 +39,7 @@ const dictionaries: Record<Locale, Record<string, string>> = {
     'home.description':
       'Carga, arrastra o pega (Ctrl+V) una imagen para detectar IA, mostrar dónde se editó una foto o distinguir dibujos de fotografías.',
   },
-  'fr-FR': {
+  'fr-CA': {
     'language.label': 'Langue',
     'app.title': 'Détecteur d’images IA',
     'app.subtitle':
@@ -56,8 +56,8 @@ const storageKey = 'ai-image-detector.locale.v1';
 function readLocale(): Locale {
   const saved = localStorage.getItem(storageKey);
   return saved === 'pt-BR' ||
-    saved === 'es-ES' ||
-    saved === 'fr-FR' ||
+    saved === 'es-MX' ||
+    saved === 'fr-CA' ||
     saved === 'en-US'
     ? saved
     : 'en-US';

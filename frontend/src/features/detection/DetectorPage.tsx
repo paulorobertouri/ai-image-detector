@@ -1,6 +1,7 @@
 import {
   Download,
   GitCompare,
+  Grid2X2,
   History,
   RotateCcw,
   Scan,
@@ -248,8 +249,8 @@ export const DetectorPage: React.FC = () => {
   return (
     <main className='min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100'>
       {/* Header */}
-      <header className='sticky top-0 z-10 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80'>
-        <div className='mx-auto flex max-w-5xl items-center justify-between gap-4'>
+      <header className='relative sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90'>
+        <div className='mx-auto flex max-w-5xl items-center justify-between gap-3'>
           <div className='flex items-center gap-2'>
             <Scan size={22} className='text-sky-500' />
             <div>
@@ -261,7 +262,43 @@ export const DetectorPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <div className='flex items-center gap-2'>
+          <nav
+            className='ml-auto flex items-center gap-2'
+            aria-label='Paulo project navigation'
+          >
+            <details className='relative'>
+              <summary
+                className='inline-flex h-10 w-10 cursor-pointer list-none items-center justify-center gap-2 rounded-full border border-slate-300 text-slate-700 lg:w-auto lg:px-3 dark:border-slate-600 dark:text-slate-200'
+                aria-label='Open project navigation'
+                title='Projects'
+              >
+                <Grid2X2 aria-hidden='true' size={16} />
+                <span className='hidden text-xs font-bold lg:inline'>
+                  Projects
+                </span>
+              </summary>
+              <div className='absolute right-0 z-50 mt-2 w-44 rounded-xl border border-slate-300 bg-white p-2 text-slate-950 shadow-xl dark:border-slate-600 dark:bg-slate-900 dark:text-white'>
+                <a
+                  className='block rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                  href='/'
+                >
+                  Profile
+                </a>
+                <a
+                  className='block rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                  href='/curriculum-tools/'
+                >
+                  CV Tools
+                </a>
+                <a
+                  className='block rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                  href='/blog/en/'
+                >
+                  Blog
+                </a>
+              </div>
+            </details>
+
             {state.status !== 'idle' && (
               <button
                 type='button'
@@ -274,7 +311,7 @@ export const DetectorPage: React.FC = () => {
             )}
             <LanguageSelector />
             <ThemeToggle />
-          </div>
+          </nav>
         </div>
       </header>
 
